@@ -2,6 +2,7 @@
 export const config = Object.freeze({
   submitUrl: 'https://engine.automania.cloud/webhook/phumelela-2027-check-in',
   responsesUrl: 'https://engine.automania.cloud/webhook/phumelela-2027-responses',
+  multiResponsesUrl: 'https://engine.automania.cloud/webhook/residences-2027-responses',
   hostResidence: 'phumelela',
   staffHeader: 'X-Phumelela-Key',
 });

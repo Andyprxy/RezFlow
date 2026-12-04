@@ -27,6 +27,7 @@ const qty = (n, one, many = one + 's') => number.format(n) + ' ' + (n === 1 ? on
 const pct = (n, total) => total ? Math.round(100*n/total) + '%' : '—';
 const pageSize = 15;
 const labels = {all:'All residences', ...residences, other:shortNames.other};
+let permitted = Object.keys(residences);
 let allRecords = [], matching = [], page = 0, revision = 0;
 let mode = 'locked', key = '', loadedAt = null, dialogTrigger = null;
 function message(id, text = '') {
@@ -58,7 +59,7 @@ function applyFilters({restart = true} = {}) {
   renderLog();
 }
 function resetFilters(residence = config.hostResidence) {
-  byId('report-residence').value = residence;
+  byId('report-residence').value = residence === 'all' && permitted.length === 1 ? permitted[0] : residence;
   byId('filter').value = 'all';
   byId('search').value = '';
 }
@@ -68,7 +69,7 @@ function updateSync() {
 }
 function openLog({residence, status, all = false} = {}) {
   if (all) resetFilters('all');
-  if (residence) byId('report-residence').value = residence;
+  if (residence) byId('report-residence').value = residence === 'all' && permitted.length === 1 ? permitted[0] : residence;
   if (status) byId('filter').value = status;
   applyFilters();
   setView('log', true);
@@ -237,6 +238,11 @@ function showDetail(row, trigger) {
 
 function display(rows, source, refresh = false) {
   allRecords = rows;
+  for (const option of byId('report-residence').options) {
+    const available = permitted.includes(option.value) || (option.value === 'all' && permitted.length > 1)
+      || (option.value === 'other' && source === 'sample');
+    option.disabled = option.hidden = !available;
+  }
   mode = source;
   byId('access-view').hidden = true;
   byId('workspace').hidden = false;
@@ -245,7 +251,7 @@ function display(rows, source, refresh = false) {
   byId('refresh').hidden = mode === 'sample';
   byId('sign-out').textContent = mode === 'sample' ? 'Exit preview' : 'Sign out';
   if (!refresh) resetFilters();
-  byId('other-option').hidden = !rows.some(r => r.residence === 'other') && byId('report-residence').value !== 'other';
+  byId('other-option').hidden = source !== 'sample' || !rows.some(r => r.residence === 'other') && byId('report-residence').value !== 'other';
   const statuses = byId('filter');
   for (const [value, available] of [
     ['unknown_return',rows.some(r => r.returning === 'unknown')],
@@ -257,6 +263,8 @@ function lock(focus = true) {
   revision++;
   dialogTrigger = null;
   if (byId('detail').open) byId('detail').close();
+  permitted = Object.keys(residences);
+  byId('multi-access').checked = false;
   key = ''; allRecords = []; matching = []; page = 0; mode = 'locked'; loadedAt = null;
   byId('staff-key').value = '';
   resetFilters();
@@ -276,9 +284,16 @@ async function loadLive(candidate, refresh) {
   if (!refresh) byId('sign-in').querySelector('span').textContent = 'Opening…';
   else byId('sync-status').textContent = 'Refreshing resident responses…';
   try {
-    const data = await fetchJSON(config.responsesUrl, {method:'GET',headers:{[config.staffHeader]:candidate,Accept:'application/json'}});
+    const url = byId('multi-access').checked ? config.multiResponsesUrl : config.responsesUrl;
+    const data = await fetchJSON(url, {method:'GET',headers:{[config.staffHeader]:candidate,Accept:'application/json'}});
     if (ticket !== revision) return;
     const rows = unpackFeed(data);
+    const scope = data?.permittedResidences;
+    if (!Array.isArray(scope) || !scope.includes(config.hostResidence)
+      || scope.some(r => !Object.hasOwn(residences,r)) || rows.some(row => !scope.includes(row.residence))) {
+      throw new Error('The response service did not confirm residence permissions.');
+    }
+    permitted = scope;
     key = candidate; loadedAt = new Date();
     byId('staff-key').value = '';
     display(rows,'live',refresh);
@@ -292,6 +307,7 @@ async function loadLive(candidate, refresh) {
       updateSync();
       message('workspace-error','Refresh failed. You’re viewing the responses from the last successful update.');
     } else {
+      lock(false);
       message('access-error','The response service could not be reached or verified. Check the connection and try again.');
     }
   } finally {

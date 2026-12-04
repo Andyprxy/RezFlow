@@ -30,6 +30,7 @@
     <div class="access-form-card panel"><span class="tile-icon mint"><svg class="icon " aria-hidden="true" focusable="false"><use href="../assets/icons.svg#key"></use></svg></span><h2>Staff sign-in</h2><p class="muted">Enter your management access key to view resident responses.</p>
     <noscript><p>Turn on JavaScript in your browser to use the management dashboard.</p></noscript>
     <form id="access-form" hidden><div class="field"><label for="staff-key">Staff access key</label><input type="password" id="staff-key" placeholder="Enter your access key" required autocomplete="current-password" maxlength="512" spellcheck="false"></div>
+      <label><input type="checkbox" id="multi-access"> Use a multi-residence staff key</label>
       <p id="access-error" class="notice error" role="alert" hidden></p><button id="sign-in" class="button primary wide" type="submit"><svg class="icon " aria-hidden="true" focusable="false"><use href="../assets/icons.svg#lock"></use></svg> <span>Open dashboard</span></button></form>
     <button type="button" class="text-button" id="preview" hidden>Explore with sample data</button></div>
   </section>

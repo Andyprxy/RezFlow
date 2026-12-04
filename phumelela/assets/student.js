@@ -1,5 +1,5 @@
 import {config, applicationUrls} from './config.js';
-import {deviceReference, readReceipt, rememberReceipt} from './device.js';
+import {newReference, readPending, savePending, clearPending} from './device.js';
 import {normalisePhone, validateSubmission, residences} from './contract.js';
 import {fetchJSON} from './http.js';
 
@@ -10,9 +10,8 @@ const rails = [...document.querySelectorAll('[data-rail]')];
 const submit = get('continue'), back = get('back');
 const field = (name) => form.elements.namedItem(name);
 const answer = (name) => String(field(name)?.value || '').trim();
-const pendingKey = 'rezflow-residences-2027-pending';
 let step = 1, busy = false, previousReturn = '';
-let attempt = null;
+let submissionId;
 
 function showError(message = '') {
   get('form-error').textContent = message;
@@ -91,26 +90,6 @@ function answers() {
     reason: returning === 'no' ? answer('reason') : '', reasonDetail: returning === 'no' ? answer('reasonDetail') : ''
   };
 }
-function uuid() {
-  if (crypto.randomUUID) return crypto.randomUUID();
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 15) | 64;
-  bytes[8] = (bytes[8] & 63) | 128;
-  const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-  return [hex.slice(0,8), hex.slice(8,12), hex.slice(12,16), hex.slice(16,20), hex.slice(20)].join('-');
-}
-async function referenceFor(payload) {
-  const encoded = new TextEncoder().encode(JSON.stringify(payload));
-  // Only the digest and random reference belong to the retry receipt.
-  const digest = await crypto.subtle.digest('SHA-256', encoded);
-  const hash = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2,'0')).join('');
-  if (attempt?.hash === hash) return attempt.id;
-  let saved;
-  try { saved = JSON.parse(sessionStorage.getItem(pendingKey) || 'null'); } catch {}
-  attempt = saved?.hash === hash && typeof saved.id === 'string' ? saved : {hash, id: uuid()};
-  try { sessionStorage.setItem(pendingKey, JSON.stringify(attempt)); } catch {}
-  return attempt.id;
-}
 const handoffKey = 'rezflow-2027-residence-switch';
 const draftFields = ['firstName','lastName','email','phone','gender','room','returning','reservation','reason','reasonDetail'];
 let switching = false;
@@ -120,16 +99,21 @@ function takeDraft() {
     const raw = sessionStorage.getItem(handoffKey);
     sessionStorage.removeItem(handoffKey);
     const draft = JSON.parse(raw);
-    return draft?.target === config.hostResidence && draft.expires > Date.now() ? draft.fields : null;
+    return draft?.target === config.hostResidence && draft.expires > Date.now() ? draft : null;
   } catch { return null; }
 }
 
 function switchResidence(target, carryAnswers = true) {
   if (busy || switching || !Object.hasOwn(residences, target) || target === config.hostResidence) return;
+  if (readPending(config.hostResidence)) {
+    field('residence').value = config.hostResidence;
+    showError('Retry the current residence response to confirm its status before switching residences.');
+    return;
+  }
   const values = Object.fromEntries(draftFields.map(name => [name, field(name).value]));
-  if (carryAnswers && Object.values(values).some(Boolean)) {
+  if (carryAnswers) {
     try {
-      sessionStorage.setItem(handoffKey, JSON.stringify({target, expires:Date.now() + 90_000, fields:values}));
+      sessionStorage.setItem(handoffKey, JSON.stringify({target, submissionId, expires:Date.now() + 90_000, fields:values}));
     } catch {
       field('residence').value = config.hostResidence;
       showError('This browser couldn’t transfer your answers. You can stay here or open the other form with a fresh start.');
@@ -156,11 +140,11 @@ function updateResidence() {
   document.querySelectorAll('[data-selected-residence]').forEach(el => { el.textContent = selected; });
 }
 function showReceipt(receipt, firstName = '') {
-  const wasHidden = get('complete').hidden;
+  form.reset();
   form.hidden = true;
   get('complete').hidden = false;
-  get('thanks-heading').textContent = firstName ? 'Thank you, ' + firstName + '!' : 'Your check-in is complete.';
-  get('receipt-description').textContent = firstName ? 'Your feedback has been recorded successfully.' : 'A 2027 response has already been recorded from this browser.';
+  get('thanks-heading').textContent = 'Thank you, ' + firstName + '!';
+  get('receipt-description').textContent = 'Your feedback has been recorded successfully.';
   const place = residences[receipt.residence];
   const needsApplication = Boolean(place && receipt.reservation === 'not_applied');
   const note = get('outcome-note');
@@ -172,21 +156,8 @@ function showReceipt(receipt, firstName = '') {
   if (needsApplication) link.href = applicationUrls[receipt.residence];
   else link.removeAttribute('href');
   rails.forEach(li => { li.removeAttribute('aria-current'); li.classList.add('done'); });
-  if (wasHidden) {
-    form.reset();
-    get('thanks-heading').focus();
-    get('complete').scrollIntoView({block: 'nearest'});
-  }
-}
-async function checkStoredReceipt() {
-  const receipt = await readReceipt();
-  const newApplicationLink = receipt?.reservation === 'not_applied' && get('apply-link').hidden;
-  if (receipt && (get('complete').hidden || newApplicationLink)) showReceipt(receipt);
-  return Boolean(receipt);
-}
-function storageFailure() {
-  form.hidden = true;
-  get('storage-message').hidden = false;
+  get('thanks-heading').focus();
+  get('complete').scrollIntoView({block: 'nearest'});
 }
 back.addEventListener('click', () => { if (!busy && step > 1) showStep(step - 1); });
 form.addEventListener('submit', async event => {
@@ -201,26 +172,19 @@ form.addEventListener('submit', async event => {
   submit.textContent = 'Saving…';
   form.setAttribute('aria-busy','true');
   try {
-    if (await checkStoredReceipt()) return;
-    const deviceId = await deviceReference();
-    const submissionId = await referenceFor(payload);
     const validated = validateSubmission({...payload, submissionId});
     if (!validated.ok) { showError(validated.error); return; }
+    savePending(config.hostResidence, {submissionId, fields:payload});
     const receipt = await fetchJSON(config.submitUrl, {
-      method: 'POST', headers: {'Content-Type':'application/json','Accept':'application/json'}, body: JSON.stringify({...validated.row, deviceId})
+      method: 'POST', headers: {'Content-Type':'application/json','Accept':'application/json'}, body: JSON.stringify(validated.row)
     });
     if (receipt?.ok !== true || receipt.submissionId !== submissionId) throw new Error('Receipt not confirmed.');
     const saved = {residence:payload.residence, reservation:payload.reservation};
-    try { await rememberReceipt(saved); } catch { /* The sheet already holds the device lock. */ }
-    try { sessionStorage.removeItem(pendingKey); } catch {}
+    clearPending(config.hostResidence);
     showReceipt(saved, payload.firstName);
   } catch (error) {
-    if (error.status === 409 && error.code === 'device_already_recorded') {
-      const residence = error.applicationResidence;
-      let saved = Object.hasOwn(residences, residence)
-        ? {residence, reservation:'not_applied'} : {recorded:true};
-      try { saved = await rememberReceipt(saved); } catch {}
-      showReceipt(saved);
+    if (error.status === 409) {
+      showError('This response reference has a different saved record. Ask residence management to check the record before continuing.');
       return;
     }
     showError(error.status === 400 ? 'The form could not be accepted. Use Back to check your answers and try again.' : 'We couldn’t confirm that your response was saved. Your answers are still here. Check your connection and tap Submit response again.');
@@ -232,30 +196,33 @@ form.addEventListener('submit', async event => {
     form.removeAttribute('aria-busy');
   }
 });
-async function initialise() {
-  const draft = takeDraft();
-  try {
-    await deviceReference();
-    if (await checkStoredReceipt()) return;
-    field('residence').value = config.hostResidence;
-    if (draft) {
-      for (const name of draftFields) {
-        if (typeof draft[name] === 'string') field(name).value = draft[name];
-      }
-      previousReturn = answer('returning');
-      setDetailRequirement();
-      get('switch-status').textContent = 'Switched to ' + residences[config.hostResidence] + '. Your answers are here.';
+function startQuestionnaire(draft, focus) {
+  submissionId = draft?.submissionId || newReference();
+  form.reset();
+  previousReturn = '';
+  for (const input of form.querySelectorAll('input,select,textarea')) input.setCustomValidity('');
+  field('residence').value = config.hostResidence;
+  if (draft) {
+    for (const name of draftFields) {
+      if (typeof draft.fields?.[name] === 'string') field(name).value = draft.fields[name];
     }
-    updateResidence();
-    form.hidden = false;
-    showStep(1, false);
-  } catch { storageFailure(); }
+    previousReturn = answer('returning');
+  }
+  setDetailRequirement();
+  updateResidence();
+  get('complete').hidden = true;
+  get('thanks-heading').textContent = '';
+  get('outcome-note').textContent = '';
+  get('apply-link').removeAttribute('href');
+  get('apply-link').hidden = true;
+  get('switch-fresh').hidden = true;
+  get('switch-status').textContent = '';
+  form.hidden = false;
+  showStep(draft?.retry ? 3 : 1, focus);
+  if (draft?.retry) showError('Your previous save is awaiting confirmation. Retry this response before capturing another.');
 }
-window.addEventListener('storage', event => {
-  if (event.key === 'rezflow-2027-complete') checkStoredReceipt().catch(storageFailure);
-});
-window.addEventListener('pageshow', () => checkStoredReceipt().catch(storageFailure));
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && !busy) checkStoredReceipt().catch(storageFailure);
-});
-initialise();
+get('capture-another').addEventListener('click', () => startQuestionnaire(null, true));
+const handoff = takeDraft();
+const pending = readPending(config.hostResidence);
+startQuestionnaire(pending ? {...pending, retry:true} : handoff, false);
+if (handoff && !pending) get('switch-status').textContent = 'Switched to ' + residences[config.hostResidence] + '. Your answers are here.';
