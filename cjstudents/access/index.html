@@ -197,7 +197,7 @@
     // INITIALIZATION 
     // ----------------------------------------------------
     (async function initAccessModule() {
-        window.fetchVisitorData(true);
+        queueMicrotask(() => window.fetchVisitorData(true));
     })();
 
     // ----------------------------------------------------

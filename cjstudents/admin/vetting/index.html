@@ -443,7 +443,7 @@
         }
 
         // Data strictly reflecting exact allocations
-        const totalBeds = 241; 
+        const totalBeds = window.residenceBedCount(); 
         const occupiedBeds = allocatedStudents; 
         const unOccupiedBeds = totalBeds - occupiedBeds;
         const roomDeg = totalBeds ? (occupiedBeds / totalBeds) * 360 : 0;

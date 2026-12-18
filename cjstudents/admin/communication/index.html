@@ -453,7 +453,7 @@
     // ----------------------------------------------------
     
     // Hide dropdown if user clicks outside
-    document.addEventListener('click', function(e) {
+    window.bindPaneClick(function(e) {
         const dropdown = document.getElementById('student-autocomplete-dropdown');
         const input = document.getElementById('comm-student-id');
         if (dropdown && !dropdown.contains(e.target) && e.target !== input) {

@@ -8,6 +8,12 @@
    if(residence==='cj') choices.housekeeping='Housekeeping';
    const requested=params.get('view');
    const view=Object.hasOwn(choices,requested)?requested:'occupancy';
+   document.querySelectorAll('nav a').forEach(link=>{
+     const u=new URL(link.href);
+     const dest=u.searchParams.get('view');
+     if(!['student','housekeeping'].includes(dest)){u.searchParams.set('residence',residence);link.href=u.href}
+     if(view===dest && u.searchParams.get('residence')===residence)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
+   });
    frame.title=name+' · '+choices[view]+' · interactive sample portal';
    document.querySelector('h1').textContent=name+' · '+choices[view];
    const screen=view==='student'?'student-'+residence:view;

@@ -5,10 +5,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>CJ Students Gateway | Sign In</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/public-assets/ops/ui.css">
+    <link rel="stylesheet" href="/public-assets/ops/css/all.min.css">
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+        
         body { font-family: 'Inter', sans-serif; background-color: #e2e8f0; -webkit-font-smoothing: antialiased; margin: 0; padding: 0; }
 
         .liquid-bg { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; overflow: hidden; z-index: 0; background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%); }
@@ -80,7 +80,7 @@
                     <span id="apiErrorText">Error message here</span>
                 </div>
                 <button type="submit" id="submitBtn" class="w-full bg-slate-900 hover:bg-blue-600 text-white rounded-2xl py-4 font-bold transition-all shadow-xl shadow-slate-900/20 tap-effect text-sm">Sign In</button>
-            </form>
+            </form><div style="text-align:center;margin-top:18px;font-size:13px;color:#1e3a8a;font-weight:600"><a href="../signup/">Create an account</a> &nbsp; · &nbsp; <a href="/residences/">Change residence</a></div>
         </div>
     </main>
 
@@ -115,8 +115,8 @@
             const cleanEmail = rawEmail.toLowerCase().trim();
 
             try {
-                localStorage.removeItem('reziflow_session');
-                localStorage.removeItem('reziflow_portal_init');
+                localStorage.removeItem('reziflow_session_cjstudents');
+                localStorage.removeItem('reziflow_portal_init_cjstudents');
 
                 const res = await fetch('https://n8n.automania.cloud/webhook/reziflow-sign', {
                     method: 'POST',
@@ -166,7 +166,7 @@
                 // Lock the email in to prevent 'unknown@student.com'
                 userData.Email_Address = userData.Email_Address || cleanEmail;
 
-                localStorage.setItem('reziflow_session', JSON.stringify(userData));
+                localStorage.setItem('reziflow_session_cjstudents', JSON.stringify(userData));
 
                 // ---> THE SHIELD WRISTBAND HAS BEEN ADDED HERE <---
                 sessionStorage.setItem('reziAuthToken', 'true');
@@ -175,7 +175,7 @@
                 btn.classList.replace('bg-slate-900', 'bg-emerald-500');
 
                 setTimeout(() => {
-                    window.location.href = 'https://rezflow.co.za/cjstudents/portal/'; 
+                    window.location.href = '/cjstudents/portal/'; 
                 }, 500);
 
             } catch (err) {

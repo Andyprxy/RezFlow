@@ -272,7 +272,7 @@
     window.globalStudentData = window.globalStudentData || [];
 
     // Global Click Handler to close Poka-Yoke Dropdowns
-    document.addEventListener('click', function(e) {
+    window.bindPaneClick(function(e) {
         if (!e.target.closest('#swap-student-id') && !e.target.closest('#swap-student-list')) {
             document.getElementById('swap-student-list')?.classList.add('hidden');
         }
@@ -377,8 +377,8 @@
         if (!dash) return;
 
         if (currentOccupancyView === 'student_info') {
-            // CAPACITY (Allocated vs Available) - Fixed to 241 Capacity
-            let totalBeds = 241;
+            // CAPACITY (Allocated vs Available) - Use room inventory or residence fallback
+            let totalBeds = window.residenceBedCount();
             
             let allocated = 0;
             if (window.globalStudentData) {
@@ -490,7 +490,7 @@
     window.processStatsData = function() {
         if (!window.globalRoomData || !window.globalStudentData) return;
 
-        let totalBeds = 241;
+        let totalBeds = window.residenceBedCount();
         
         const allAllocated = window.globalStudentData.filter(s => s && s.Room_Allocation && s.Room_Allocation !== 'Unassigned' && s.Room_Allocation !== '--');
         let occupiedBeds = allAllocated.length;

@@ -5,14 +5,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>RezFlow | CJ Students Portal</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/public-assets/ops/ui.css">
+    <link rel="stylesheet" href="/public-assets/ops/css/all.min.css">
     
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+        
         
         body, html { 
             font-family: 'Inter', sans-serif; margin: 0; padding: 0; width: 100%; height: 100%;
@@ -1116,9 +1116,7 @@
                 <h4 class="font-bold text-slate-800 mb-2">CJ Students Residency Terms</h4>
                 <p class="mb-4 text-slate-500">Please review the official lease agreement document before providing your signature.</p>
                 
-                <a href="/cj_students/lease.pdf" target="_blank" class="w-full bg-slate-200/80 hover:bg-slate-300 text-slate-700 font-bold rounded-[20px] py-3 mb-4 flex items-center justify-center gap-2 transition-colors tap-effect border border-slate-300">
-                    <i class="fa-solid fa-file-pdf text-rose-500"></i> Read Full Lease (PDF)
-                </a>
+                <a href="mailto:hello@cjstudents.co.za?subject=Lease%20copy" class="block text-center font-bold underline">Request the full lease from CJ Students</a>
 
                 <p class="mb-2">1. The resident agrees to abide by all house rules, noise curfews, and maintenance protocols as outlined by the property management.</p>
                 <p class="mb-2">2. This digital signature is legally binding and acknowledges receipt of the full terms of the lease agreement.</p>
@@ -1187,7 +1185,7 @@
         ];
 
         function getSessionData() {
-            let rawSession = localStorage.getItem('reziflow_session');
+            let rawSession = localStorage.getItem('reziflow_session_cjstudents');
             if (!rawSession) return {};
             try {
                 let parsed = JSON.parse(rawSession);
@@ -1267,7 +1265,7 @@
                             mergedSession.Doc_Lease_URL = "vaulted_locally";
                         }
                         
-                        localStorage.setItem('reziflow_session', JSON.stringify(mergedSession));
+                        localStorage.setItem('reziflow_session_cjstudents', JSON.stringify(mergedSession));
                         hydrateGatewayEngine(true, mergedSession);
                         return mergedSession;
                     }
@@ -1383,7 +1381,7 @@
             const welcomeModal = document.getElementById('welcomeModal');
 
             if (!email || email === 'pending@student.com' || email === 'unknown@student.com') {
-                window.location.href = '/cj_students/signin';
+                window.location.href = '/cjstudents/signin/';
                 return;
             }
 
@@ -1433,7 +1431,7 @@
                 session.Student_Number = studentNum;
                 session.Email_Address = email; 
 
-                localStorage.setItem('reziflow_session', JSON.stringify(session));
+                localStorage.setItem('reziflow_session_cjstudents', JSON.stringify(session));
 
                 const welcomeModal = document.getElementById('welcomeModal');
                 if (welcomeModal) {
@@ -1795,7 +1793,7 @@
 
                 session.AD_ALERT = "Alerted";
                 session.Admin_Alerted = true; 
-                localStorage.setItem('reziflow_session', JSON.stringify(session));
+                localStorage.setItem('reziflow_session_cjstudents', JSON.stringify(session));
 
                 btnElement.innerHTML = '<i class="fa-solid fa-check"></i> Alert Sent';
                 setTimeout(() => {
@@ -1822,7 +1820,7 @@
                 const session = getSessionData();
                 if(session) {
                     session.Profile_Pic = base64Img;
-                    localStorage.setItem('reziflow_session', JSON.stringify(session));
+                    localStorage.setItem('reziflow_session_cjstudents', JSON.stringify(session));
                 }
                 applyProfilePic(base64Img);
                 showToast("Profile picture updated!", "success");
@@ -1897,7 +1895,7 @@
                 });
                 if (!res.ok) throw new Error("Server error");
 
-                session.Doc_Lease_URL = "vaulted_locally"; session.Signed_Lease = "Signed"; localStorage.setItem('reziflow_session', JSON.stringify(session));
+                session.Doc_Lease_URL = "vaulted_locally"; session.Signed_Lease = "Signed"; localStorage.setItem('reziflow_session_cjstudents', JSON.stringify(session));
                 closeModal('leaseModal');
                 const compModal = document.getElementById('completionModal'); compModal.classList.remove('hidden');
                 setTimeout(() => {
@@ -2294,7 +2292,7 @@
 
         function openModal(id) { document.getElementById(id).classList.add('active'); }
         function closeModal(id) { document.getElementById(id).classList.remove('active'); }
-        function handleLogout() { localStorage.removeItem('reziflow_session'); window.location.href = '/cj_students/signin'; }
+        function handleLogout() { localStorage.removeItem('reziflow_session_cjstudents'); window.location.href = '/cjstudents/signin/'; }
 
         function showToast(message, type) {
             const container = document.getElementById('toast-container'); const text = document.getElementById('toast-text'); const icon = document.getElementById('toast-icon');
@@ -2382,7 +2380,7 @@
             try {
                 const response = await fetch('https://n8n.automania.cloud/webhook/reziflow-update-profile', { method: 'POST', body: formData });
                 if (!response.ok) throw new Error("Webhook rejected");
-                localStorage.setItem('reziflow_session', JSON.stringify(session));
+                localStorage.setItem('reziflow_session_cjstudents', JSON.stringify(session));
                 btn.innerHTML = '<i class="fa-solid fa-check"></i> Saved'; btn.classList.replace('bg-slate-900', 'bg-emerald-500');
                 setTimeout(() => { closeWizardModal(); hydrateGatewayEngine(false, session); showToast("Profile Info updated securely.", "success"); btn.innerHTML = ogHtml; btn.disabled = false; btn.classList.replace('bg-emerald-500', 'bg-slate-900'); }, 800);
             } catch (error) { btn.innerHTML = ogHtml; btn.disabled = false; showToast("Transmission failed.", "error"); }
@@ -2407,7 +2405,7 @@
             try {
                 const response = await fetch('https://n8n.automania.cloud/webhook/reziflow-vault-docs', { method: 'POST', body: formData });
                 if (!response.ok) throw new Error("Webhook rejected");
-                localStorage.setItem('reziflow_session', JSON.stringify(session));
+                localStorage.setItem('reziflow_session_cjstudents', JSON.stringify(session));
                 btn.innerHTML = '<i class="fa-solid fa-check"></i> Vaulted'; btn.classList.replace('bg-slate-900', 'bg-emerald-500');
                 setTimeout(() => { closeWizardModal(); hydrateGatewayEngine(false, session); showToast("Documents securely vaulted.", "success"); btn.innerHTML = ogHtml; btn.disabled = false; btn.classList.replace('bg-emerald-500', 'bg-slate-900'); }, 800);
             } catch (error) { btn.innerHTML = ogHtml; btn.disabled = false; showToast("Transmission failed.", "error"); }

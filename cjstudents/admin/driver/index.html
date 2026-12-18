@@ -256,7 +256,7 @@
     };
 
     // --- Clock ---
-    setInterval(() => {
+    window.driverTimer = setInterval(() => {
         const now = new Date();
         const el = document.getElementById('system-clock-admin');
         if(el) el.innerText = now.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' });
@@ -337,7 +337,7 @@
             window.adminShuttleMarker = L.marker([-25.7479, 28.2293], {icon: shuttleIcon}).addTo(window.adminMap);
             
             // Force Leaflet to compute dimensions to prevent grey tiles
-            setTimeout(() => { window.adminMap.invalidateSize(); }, 300);
+            setTimeout(() => { window.adminMap?.invalidateSize(); }, 300);
 
             // Execute first GPS fetch immediately
             window.fetchFleetLocation(null);
@@ -418,7 +418,7 @@
                 overlay.style.opacity = '0';
                 setTimeout(() => { 
                     overlay.style.display = 'none'; 
-                    if(window.adminMap) window.adminMap.invalidateSize();
+                    if(window.adminMap) window.adminMap?.invalidateSize();
                 }, 300);
             }
         }
@@ -545,7 +545,8 @@
 
     // --- Init ---
     setTimeout(() => { 
-        window.initAdminMap(); 
+        if(!document.getElementById('admin-message-feed')) return;
+        window.initAdminMap();
         window.fetchAdminFeed();
     }, 500);
 

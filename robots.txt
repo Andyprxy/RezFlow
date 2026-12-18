@@ -1,7 +1,7 @@
 User-agent: *
 Disallow: /_setup/
 Disallow: /phumelela/_setup/
-Disallow: /adowa/admin/access$
+Disallow: /adowa/admin/
 Disallow: /admin/access/
 Disallow: /admin/communication/
 Disallow: /admin/driver/

@@ -172,7 +172,7 @@
             <div id="progress-wrapper" class="retractable-wrapper">
                 <div class="py-1 px-1">
                     <div class="flex justify-between items-end mb-1">
-                        <span id="progress-text" class="text-[8px] font-bold text-slate-600">0 / 445</span>
+                        <span id="progress-text" class="text-[8px] font-bold text-slate-600">0 / …</span>
                         <span id="progress-pct" class="text-[9px] font-black text-indigo-600">0%</span>
                     </div>
                     <div class="w-full bg-slate-200/80 rounded-full h-2 shadow-inner overflow-hidden border border-slate-300">
@@ -346,7 +346,7 @@
     // ----------------------------------------------------
     window.inspectionFilterStatus = 'All'; // All, Complete, Incomplete
     window.inspectionRegion = 'All'; // All, East, West
-    const ROOM_TOTALS = { All: 445, East: 280, West: 165 };
+    const ROOM_TOTALS = window.residenceSettings.inspectionRooms;
     const inventoryKeys = ['Bed', 'Desk', 'Wardrobe', 'Chair', 'Microwave', 'Fridge', 'Stove', 'Shower'];
 
     window.toggleInspSidebar = function() {

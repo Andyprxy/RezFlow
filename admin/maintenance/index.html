@@ -986,7 +986,7 @@
         }
     };
 
-    document.addEventListener('click', function(e) {
+    window.bindPaneClick(function(e) {
         const dropdown = document.getElementById('stock-name-dropdown');
         const input = document.getElementById('stock-name');
         if (dropdown && !dropdown.contains(e.target) && e.target !== input) {
