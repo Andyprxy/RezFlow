@@ -61,7 +61,7 @@ async function post(url, payload, google = false) {
     mode: 'cors',
     credentials: 'omit',
     cache: 'no-store',
-    referrerPolicy: 'no-referrer',
+    referrerPolicy: google ? 'strict-origin' : 'no-referrer',
     headers: { 'Content-Type': google ? 'application/json' : 'text/plain;charset=UTF-8' },
     signal: AbortSignal.timeout(90000),
     body: JSON.stringify(payload),
