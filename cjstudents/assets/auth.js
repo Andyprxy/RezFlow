@@ -6,7 +6,7 @@ const copy = {
   forgot: ['Forgot your password?', 'Enter your email to request a reset link.', 'Send reset link'],
 }
 $('#app').innerHTML = `<main class="auth">
- <div class="auth-top"><a href="../../" aria-label="RezFlow home">${brand}</a><a href="../" class="tenant" aria-label="Back to CJ Students portals">${icon('arrow-left', 15)}CJ Students</a></div>
+ <div class="auth-top"><a href="../../" aria-label="RezFlow home">${brand}</a><a href="../" class="tenant" aria-label="Back to CJ Students portals"><img class="cj-mark" src="../assets/cj.jpg" width="24" height="24" alt="">CJ Students</a></div>
  <section id="form-container" aria-live="polite"></section>
  <p class="auth-note">${icon('lock-keyhole', 14)} Test portal · Use test details only</p>
 </main>`

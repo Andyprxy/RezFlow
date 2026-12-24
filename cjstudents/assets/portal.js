@@ -9,17 +9,15 @@ import {
   alerts,
   areas,
   stages,
-  driverActions,
   requests,
 } from './model.js'
-import { openMap, updateMap, closeMap, locate, center } from './transport.js'
 const app = $('#app'),
   sheet = $('#sheet')
 const nav = {
   home: ['house', 'Home'],
   snags: ['wrench', 'Snags'],
   security: ['shield-check', 'Security'],
-  transport: ['bus-front', 'Transport'],
+  transport: ['lock-keyhole', 'Transport'],
   wifi: ['wifi', 'Wi-Fi'],
   visitors: ['users-round', 'Visitors'],
   profile: ['user-round', 'My profile'],
@@ -33,7 +31,8 @@ let state,
   modal = '',
   updating = false,
   revision = 0,
-  filter = 'open'
+  filter = 'open',
+  allAlerts = false
 const items = (kind) => state.events.filter((e) => e.kind === kind)
 const activeSnags = () => items('snag').filter((e) => e.status !== 'Resolved')
 const needSetup = () => Object.keys(basics).some((k) => !p[k])
@@ -57,11 +56,56 @@ const fileLink = (slot, title = 'Download') =>
 function set(data) {
   state = data
   p = state.p
+  syncPasses()
   revision++
 }
 function navigation(id) {
   const [i, t] = nav[id] || ['ellipsis', 'More']
-  return `<button data-do="${id}" ${id === page || (id === 'more' && !['home', 'snags', 'security', 'transport'].includes(page)) ? 'aria-current="page"' : ''}>${icon(i)}${t}${!state.access && locked.includes(id) ? icon('lock-keyhole', 14) : ''}</button>`
+  return `<button data-do="${id}" ${id === page || (id === 'more' && !['home', 'snags', 'security', 'transport'].includes(page)) ? 'aria-current="page"' : ''}>${icon(i)}${t}${id !== 'transport' && !state.access && locked.includes(id) ? icon('lock-keyhole', 14) : ''}</button>`
+}
+function eventStatus(e) {
+  if (e.kind === 'visitor' && ['Approved', 'Pending'].includes(e.status) &&
+      e.meta.expires > 0 && e.meta.expires <= Date.now()) return 'Expired'
+  return e.status
+}
+function statusBadge(status) {
+  const colors = new Map([
+    ['Acknowledged', 'yellow'], ['On the way', 'orange'], ['Resolved', 'green'],
+    ['Approved', 'green'], ['Expired', 'grey'], ['Declined', 'red'],
+    ['Pending', 'amber'], ['Recorded', 'amber'], ['Under review', 'yellow'],
+  ])
+  return badge(status, colors.get(status) || 'blue')
+}
+function staffNote(note) {
+  return note ? `<div class="staff-note"><strong>Staff reply</strong>${esc(note)}</div>` : ''
+}
+function passDetails(e) {
+  if (!state.access || e?.kind !== 'visitor' || e.status !== 'Approved' ||
+      !(e.meta.expires > Date.now()) || !/^\d{6}$/.test(e.meta.pin)) return ''
+  return `<span class="pass"><b>PIN ${esc(e.meta.pin)}</b><small>Expires ${fmt(e.meta.expires)}</small></span>`
+}
+// Expire on the device even between refreshes, with no extra network requests.
+let expiryTimer
+function syncPasses() {
+  clearTimeout(expiryTimer)
+  const now = Date.now()
+  const passes = items('visitor')
+  const pending = passes.filter((e) => e.meta.expires > now && ['Approved', 'Pending'].includes(e.status))
+  if (pending.length) {
+    const next = Math.min(...pending.map((e) => e.meta.expires))
+    expiryTimer = setTimeout(syncPasses, Math.min(next - now + 10, 2147483647))
+  }
+  for (const el of document.querySelectorAll('[data-pass]')) {
+    const e = passes.find((v) => v.id === el.dataset.pass)
+    el.innerHTML = passDetails(e)
+    const row = el.closest('.event')
+    if (row && e) row.querySelector('.badge').outerHTML = statusBadge(eventStatus(e))
+    const title = el.closest('.feed')?.querySelector('strong')
+    if (title && e) title.textContent = e.category + ' · ' + eventStatus(e)
+  }
+}
+function visitorSlot(e) {
+  return e?.kind === 'visitor' ? `<span data-pass="${esc(e.id)}">${passDetails(e)}</span>` : ''
 }
 function news() {
   return [
@@ -70,7 +114,8 @@ function news() {
       .filter((e) => (e.kind === 'chat' ? e.meta.sender === 'Staff' : e.status && e.kind !== 'lease'))
       .map((e) => ({
         id: e.id,
-        title: e.category + (e.kind === 'chat' ? ' replied' : ' · ' + e.status),
+        event: e,
+        title: e.category + (e.kind === 'chat' ? ' replied' : ' · ' + eventStatus(e)),
         body: e.meta.note || e.body,
         created: e.updated,
         i: {
@@ -91,13 +136,12 @@ function updates(limit = 100) {
       .slice(0, limit)
       .map(
         (n) =>
-          `<button class="row feed" data-do="news:${esc(n.id)}">${tile(n.i, n.color, 18)}<span class="grow"><strong>${esc(n.title)}</strong><small>${esc(fmt(n.created))}</small></span>${n.created > state.seen ? '<span class="unread"></span>' : icon('chevron-right', 16)}</button>`,
+          `<button class="row feed" data-do="news:${esc(n.id)}">${tile(n.i, n.color, 18)}<span class="grow"><strong>${esc(n.title)}</strong><small>${esc(fmt(n.created))}</small>${visitorSlot(n.event)}</span>${n.created > state.seen ? '<span class="unread"></span>' : icon('chevron-right', 16)}</button>`,
       )
       .join('') || empty('bell', 'You’re up to date', 'Residence notices and replies will appear here.')
   )
 }
 function draw() {
-  closeMap()
   const unread = news().some((n) => n.created > state.seen)
   const title = page === 'home' ? brand : ib('home', 'arrow-left', 'Back home', 'back') + esc(nav[page][1])
   const body = { home, snags, security, transport, wifi, visitors, profile, documents, lease }[page]()
@@ -110,19 +154,23 @@ function draw() {
   <div class="page" id="${page}">${body}</div></main>
   <nav class="dock" aria-label="Student services">${['home', 'snags', 'security', 'transport', 'more'].map(navigation).join('')}</nav>`
   loadPictures()
-  if (page === 'transport') openMap(state.shuttle)
 }
 function resident() {
   const room = p.Room_Allocation || 'Pending'
   return `<section class="resident deep">
    <div class="res-main">
-    <div class="res-head">CJ Students</div>
+    <div class="res-head"><img class="cj-mark" src="../assets/cj.jpg" width="24" height="24" alt="">CJ Students</div>
     <h2>${esc(full())}</h2>
     <p>Student no. <b>${esc(p.Student_Number || '—')}</b></p>
     <button class="res-link" data-do="profile">My profile ${icon('arrow-up-right', 16)}</button>
    </div>
    <div class="room ${room.length > 6 ? 'long' : ''}">
-     ${icon('door-open', 23)}<strong>${esc(room)}</strong><span>Room</span>
+     <svg aria-hidden="true" width="26" height="23" viewBox="0 0 28 24" fill="#fff">
+       <path d="M1 4.5a1.5 1.5 0 0 1 3 0V14h23v5.5a1.5 1.5 0 0 1-3 0V17H4v2.5a1.5 1.5 0 0 1-3 0z"/>
+       <rect x="5.5" y="8.5" width="6" height="4" rx="2"/>
+       <path d="M13 7.5h9a5 5 0 0 1 5 5H13z"/>
+     </svg>
+     <strong>${esc(room)}</strong><span>Room</span>
    </div>
  </section>`
 }
@@ -152,17 +200,65 @@ function setup() {
 function shortcut(key, title, i) {
   return `<button class="shortcut" data-do="${key}"><span>${icon(i, 23)}${!state.access && locked.includes(key) ? icon('lock-keyhole', 13) : ''}</span>${title}</button>`
 }
+// Only save shortcut names on this device. Use a separate key per CJ account.
+const defaultActions = ['snags', 'visitors', 'wifi', 'lease']
+const quickActions = {
+  snags: ['wrench', 'Log snag'], visitors: nav.visitors, wifi: nav.wifi, lease: nav.lease,
+  security: nav.security, requests: ['clipboard-list', 'Requests'], documents: nav.documents,
+  profile: nav.profile, notifications: ['bell', 'Updates'],
+}
+let savedActions = defaultActions, actionKey = '', draftActions = []
+function validActions(names) {
+  return Array.isArray(names) && names.length === 4 && new Set(names).size === 4 &&
+    names.every((name) => typeof name === 'string' && Object.hasOwn(quickActions, name))
+}
+async function loadActions(email) {
+  savedActions = defaultActions
+  actionKey = ''
+  if (!email || !crypto.subtle) return
+  try {
+    const id = new TextEncoder().encode('cjstudents:' + email.trim().toLowerCase())
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', id))
+    actionKey = 'rezflow.cj.actions.' + Array.from(digest, (v) => v.toString(16).padStart(2, '0')).join('')
+    const names = JSON.parse(localStorage.getItem(actionKey))
+    if (validActions(names)) savedActions = names
+  } catch {
+    // Private browsing can block device storage. Editing still works for this visit.
+  }
+}
+function quickLinks() {
+  return (state.access ? savedActions : defaultActions).map((key) => {
+    const [i, title] = quickActions[key]
+    return shortcut(key, title, i)
+  }).join('')
+}
+function updateEditor() {
+  for (const option of sheet.querySelectorAll('[data-choice]')) {
+    const n = draftActions.indexOf(option.dataset.choice)
+    option.setAttribute('aria-pressed', String(n !== -1))
+    option.querySelector('b').textContent = n === -1 ? '+' : n + 1
+  }
+  $('#choice-count').textContent = draftActions.length + ' of 4 selected'
+  $('#save-actions').disabled = !validActions(draftActions)
+}
+function editActions() {
+  draftActions = [...savedActions]
+  show('Edit quick actions', `<p>Choose four shortcuts in the order you want them on Home. Tap a number to remove a shortcut.</p>
+    <div class="choices">${Object.entries(quickActions).map(([key, [i, label]]) =>
+      `<button class="option" data-choice="${key}" data-do="choose:${key}">${icon(i, 17)}${label}<b></b></button>`).join('')}</div>
+    <div class="between"><small id="choice-count" role="status"></small>${link('defaults', 'Reset to default', '')}</div>
+    <button class="btn primary" id="save-actions" data-do="save-actions">Save on this device</button>`, 'actions')
+  updateEditor()
+}
 function home() {
   const open = activeSnags()
   return `${resident()}
- <section class="shortcuts" aria-label="Quick actions">
-   ${shortcut('snags', 'Log snag', 'wrench')}
-   ${shortcut('visitors', 'Visitors', 'users-round')}
-   ${shortcut('wifi', 'Wi-Fi', 'wifi')}
-   ${shortcut('lease', 'My lease', 'file-text')}
+ <section aria-label="Quick actions">
+   ${state.access ? heading('Quick actions', link('edit-actions', 'Edit', 'pencil')) : ''}
+   <div class="shortcuts">${quickLinks()}</div>
  </section>
- ${setup()}
- ${state.access ? `<section class="panel lease-home">${tile('file-text', 'blue')}<div class="grow"><h2>${p.Signed_Lease ? 'Lease signed' : state.lease ? 'Your lease is ready' : 'Room approved'}</h2><p>${p.Signed_Lease ? 'Download your signed copy.' : state.lease ? 'Check your dates and payments.' : 'We’ll show your lease here when it’s ready.'}</p></div>${link('lease', p.Signed_Lease ? 'View' : 'Open')}</section>` : ''}
+ ${state.access ? '' : setup()}
+ ${state.access && !p.Signed_Lease ? `<section class="panel lease-home">${tile('file-text', 'blue')}<div class="grow"><h2>${state.lease ? 'Your lease is ready' : 'Room approved'}</h2><p>${state.lease ? 'Check your dates and payments.' : 'We’ll show your lease here when it’s ready.'}</p></div>${link('lease', 'Open')}</section>` : ''}
  ${
    state.access
      ? `<section class="panel home-snags">
@@ -199,7 +295,7 @@ function profile() {
    .join('')}</dl></section>`,
    )
    .join('')}
- <section class="panel">${heading('Residence requests')}${(state.access ? requests.slice(0, 3) : [requests[3]]).map((q) => `<button class="row" data-do="request:${q}">${esc(q)}${icon('chevron-right', 16)}</button>`).join('')}${list('request')}</section></div>`
+ <section class="panel" id="requests" tabindex="-1">${heading('Residence requests')}${(state.access ? requests.slice(0, 3) : [requests[3]]).map((q) => `<button class="row" data-do="request:${q}">${esc(q)}${icon('chevron-right', 16)}</button>`).join('')}${list('request')}</section></div>`
 }
 function documents() {
   const a = progress(p, state.files)
@@ -260,16 +356,17 @@ function snags() {
  <section id="tracking">${trackers()}</section>`
 }
 function list(kind) {
-  return items(kind)
-    .map(
-      (e) => `<div class="row event">
- <div class="grow"><strong>${esc(e.category)}</strong><small>${fmt(e.created)} ${e.meta.location ? ' · ' + esc(e.meta.location) : ''}</small>
- ${e.body ? `<p>${esc(e.body)}</p>` : ''}
- ${e.meta.note ? `<p>Staff reply — ${esc(e.meta.note)}</p>` : ''}
- ${kind === 'visitor' && e.status === 'Approved' && e.meta.expires > Date.now() ? `<strong>PIN ${e.meta.pin}</strong><small>Expires ${fmt(e.meta.expires)}</small>` : ''}</div>
- ${badge(kind === 'visitor' && e.meta.expires < Date.now() ? 'Expired' : e.status, e.status === 'Pending' || e.status === 'Recorded' ? 'amber' : 'blue')}</div>`,
-    )
-    .join('')
+  const rows = items(kind)
+  const limited = kind === 'alert' && rows.length > 2
+  const visible = limited && !allAlerts ? rows.slice(0, 2) : rows
+  return visible.map((e) => `<div class="row event">
+    <div class="grow"><strong>${esc(e.category)}</strong>
+    <small>${fmt(e.created)} ${e.meta.location ? ' · ' + esc(e.meta.location) : ''}</small>
+    ${e.body ? `<p>${esc(e.body)}</p>` : ''}
+    ${staffNote(e.meta.note)}${visitorSlot(e)}</div>
+    <div class="status-stack">${statusBadge(eventStatus(e))}
+    ${kind === 'alert' && ['Medical help', 'SOS'].includes(e.category) && e.status !== 'Resolved' ? badge('Urgent', 'red') : ''}</div></div>`).join('') +
+    (limited ? `<button class="link alert-toggle" data-do="toggle-alerts" aria-expanded="${allAlerts}">${allAlerts ? 'Show less' : 'Read more (' + (rows.length - 2) + ')'}</button>` : '')
 }
 function emergency() {
   return `<div class="emergency"><div class="row">${tile('siren', 'rose', 25)}<div class="grow"><h2>In danger?</h2><p>Call 112 from a mobile in South Africa.</p></div></div><div class="actions">
@@ -300,13 +397,12 @@ function security() {
  <section class="panel">${heading('Recent alerts')}<div id="history">${list('alert') || '<p>No alerts yet.</p>'}</div></section></div>
  <section class="panel chat">${heading('Security chat', tile('shield-check', 'teal', 18))}${chat('Security')}</section></div>`
 }
+// CJ pilot: keep the route, without loading map tiles or requesting GPS.
 function transport() {
-  return `<div class="panel map-panel"><div class="between map-top"><div class="grow"><h2>Residence shuttle</h2><p id="status" role="status">Checking shuttle position…</p></div>
- <div class="actions">${ib('center', 'bus-front', 'Centre on shuttle')}${ib('locate', 'locate-fixed', 'Show my location')}</div></div>
- <div id="map" aria-label="Shuttle map of Pretoria"></div><div id="map-note" hidden></div>
- <div class="map-bottom"><span><i class="dot"></i> Shuttle</span><span><i class="dot me"></i> You</span><span class="grow" id="distance"></span></div></div>
- <section class="panel">${heading('Contact the driver')}<div class="actions">${driverActions.map((d, n) => button('driver:' + d, d, ['map-pin', 'timer', 'message-circle'][n], 'secondary')).join('')}</div>
- <div id="history">${list('driver')}</div></section>`
+  return `<section class="panel stack">${tile('lock-keyhole', 'blue', 24)}
+  <h2>Transport is temporarily unavailable.</h2>
+  <p>Please check with reception for shuttle information.</p>
+  ${button('home', 'Back home', 'arrow-left', 'secondary')}</section>`
 }
 function wifi() {
   return `<section class="panel stack">${tile('wifi', 'blue', 26)}<h2>${esc(p.Wifi_Name || 'Residence Wi-Fi')}</h2>
@@ -580,7 +676,7 @@ function ticket(id) {
    .reverse()
    .map(
      (h) =>
-       `<div class="row">${tile('check', 'teal', 17)}<div class="grow"><strong>${esc(h.status)}</strong><small>${fmt(h.time)}</small>${h.note ? `<p>${esc(h.note)}</p>` : ''}</div></div>`,
+       `<div class="row">${tile('check', 'teal', 17)}<div class="grow"><strong>${esc(h.status)}</strong><small>${fmt(h.time)}</small>${staffNote(h.note)}</div></div>`,
    )
    .join('')}
  ${button('chat:Maintenance', 'Message maintenance', 'message-circle')}`,
@@ -595,6 +691,7 @@ function go(id) {
     )
   }
   close()
+  if (id !== page) allAlerts = false
   page = id
   if (location.hash !== '#' + id) history.pushState(null, '', '#' + id)
   draw()
@@ -606,6 +703,44 @@ async function click(b) {
   if (updating) return
   if (Object.hasOwn(nav, key)) return go(key)
   switch (key) {
+    case 'requests':
+      go('profile')
+      $('#requests')?.focus()
+      $('#requests')?.scrollIntoView({ block: 'start' })
+      break
+    case 'edit-actions':
+      if (state.access) editActions()
+      break
+    case 'choose':
+      if (draftActions.includes(value)) draftActions = draftActions.filter((key) => key !== value)
+      else if (draftActions.length < 4) draftActions.push(value)
+      else {
+        $('#choice-count').textContent = 'Remove a shortcut first'
+        return
+      }
+      updateEditor()
+      break
+    case 'defaults':
+      draftActions = [...defaultActions]
+      updateEditor()
+      break
+    case 'save-actions': {
+      if (!state.access || !validActions(draftActions)) return
+      savedActions = [...draftActions]
+      let persisted = false
+      try {
+        if (actionKey) {
+          localStorage.setItem(actionKey, JSON.stringify(savedActions))
+          persisted = true
+        }
+      } catch {
+        // Keep the in-memory choice when storage is disabled.
+      }
+      close()
+      draw()
+      toast(persisted ? 'Quick actions saved' : 'Updated for this visit only')
+      break
+    }
     case 'signout': {
       const restore = busy(b, 'Signing out…')
       try {
@@ -698,6 +833,11 @@ async function click(b) {
         'Save test alert',
       )
       break
+    case 'toggle-alerts':
+      allAlerts = !allAlerts
+      $('#history').innerHTML = list('alert')
+      $('.alert-toggle')?.focus()
+      break
     case 'chat-focus':
       $('.send input').focus()
       $('.send').scrollIntoView({ block: 'center' })
@@ -708,24 +848,6 @@ async function click(b) {
         value + ' chat',
         `<p>Test conversation. Replies appear when staff respond.</p>${chat(value)}`,
         'chat',
-      )
-      break
-    case 'driver':
-      form(
-        'driver',
-        value,
-        value,
-        field('body', 'Message', {
-          type: 'textarea',
-          limit: 350,
-          value:
-            value === driverActions[0]
-              ? 'Please stop at Quagga.'
-              : value === driverActions[1]
-                ? 'Could you wait five minutes, please?'
-                : '',
-        }) + notice('Test request. Wait for a reply before relying on a pickup.'),
-        'Send request',
       )
       break
     case 'request':
@@ -777,12 +899,6 @@ async function click(b) {
       await navigator.clipboard.writeText(p.Wifi_Password)
       toast('Password copied')
       break
-    case 'center':
-      center()
-      break
-    case 'locate':
-      locate()
-      break
     case 'notifications':
       show('Updates', updates(), 'notifications')
       if (news().some((n) => n.created > state.seen)) {
@@ -796,7 +912,7 @@ async function click(b) {
       if (n)
         show(
           esc(n.title),
-          `<small>${fmt(n.created)}</small><p>${esc(n.body)}</p>${link('notifications', 'All updates')}`,
+          `<small>${fmt(n.created)}</small>${n.event?.meta.note ? staffNote(n.body) : `<p>${esc(n.body)}</p>`}${link('notifications', 'All updates')}`,
         )
       break
     }
@@ -826,7 +942,7 @@ document.addEventListener('submit', async (e) => {
   const f = e.target,
     k = f.dataset.action,
     v = f.dataset.value
-  if (updating || !k) return
+  if (updating || !k || k === 'driver') return
   try {
     const d = Object.fromEntries(new FormData(f))
     if (d.item) {
@@ -887,7 +1003,6 @@ async function mutate(k, d, b, f) {
           document: 'Document uploaded',
           profile: 'Details saved',
           snag: 'Request logged',
-          driver: 'Driver request recorded',
           alert:
             d.category === 'Escort'
               ? 'Test escort request saved. No guard was sent.'
@@ -912,6 +1027,10 @@ async function refresh(manual = false, first = false) {
   try {
     const next = await request('state', null, first)
     if (updating || version !== revision) return
+    if (first || next.p.Email_Address !== p.Email_Address) {
+      await loadActions(next.p.Email_Address)
+      if (updating || version !== revision) return
+    }
     const changed = !first && JSON.stringify(next) !== JSON.stringify(state)
     const important = !first && (next.access !== state.access || JSON.stringify(next.p) !== JSON.stringify(p))
     const revoked = !first && state.access && !next.access
@@ -938,13 +1057,9 @@ async function refresh(manual = false, first = false) {
     )
       draw()
     else {
-      if (page === 'transport') updateMap(state.shuttle)
       if (changed) {
         if ($('#tracking')) $('#tracking').innerHTML = trackers()
-        if ($('#history'))
-          $('#history').innerHTML =
-            list(page === 'security' ? 'alert' : 'driver') ||
-            (page === 'security' ? '<p>No alerts yet.</p>' : '')
+        if ($('#history')) $('#history').innerHTML = list('alert') || '<p>No alerts yet.</p>'
         const log = $('#log')
         if (log) {
           const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 64
@@ -981,7 +1096,10 @@ window.addEventListener('pageshow', (e) => {
   if (e.persisted) location.reload()
 })
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && state) refresh()
+  if (!document.hidden && state) {
+    syncPasses()
+    refresh()
+  }
 })
 await refresh(false, true)
 setInterval(() => {
