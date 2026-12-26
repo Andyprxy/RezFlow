@@ -1,3 +1,4 @@
+import { openStudentMap, closeStudentMap } from './student-map.js?v=cj-map2'
 import { $, esc, icon, brand, tile, btn, field, toast, request, busy, errorBox, fmt } from './common.js'
 import {
   basics,
@@ -15,9 +16,9 @@ const app = $('#app'),
   sheet = $('#sheet')
 const nav = {
   home: ['house', 'Home'],
-  snags: ['wrench', 'Snags'],
+  snags: ['wrench', 'Maintenance'],
   security: ['shield-check', 'Security'],
-  transport: ['lock-keyhole', 'Transport'],
+  transport: ['bus-front', 'Transport'],
   wifi: ['wifi', 'Wi-Fi'],
   visitors: ['users-round', 'Visitors'],
   profile: ['user-round', 'My profile'],
@@ -61,7 +62,7 @@ function set(data) {
 }
 function navigation(id) {
   const [i, t] = nav[id] || ['ellipsis', 'More']
-  return `<button data-do="${id}" ${id === page || (id === 'more' && !['home', 'snags', 'security', 'transport'].includes(page)) ? 'aria-current="page"' : ''}>${icon(i)}${t}${id !== 'transport' && !state.access && locked.includes(id) ? icon('lock-keyhole', 14) : ''}</button>`
+  return `<button data-do="${id}" ${id === page || (id === 'more' && !['home', 'snags', 'security', 'transport'].includes(page)) ? 'aria-current="page"' : ''}>${icon(i)}${t}${!state.access && locked.includes(id) ? icon('lock-keyhole', 14) : ''}</button>`
 }
 function eventStatus(e) {
   if (e.kind === 'visitor' && ['Approved', 'Pending'].includes(e.status) &&
@@ -142,6 +143,7 @@ function updates(limit = 100) {
   )
 }
 function draw() {
+  closeStudentMap()
   const unread = news().some((n) => n.created > state.seen)
   const title = page === 'home' ? brand : ib('home', 'arrow-left', 'Back home', 'back') + esc(nav[page][1])
   const body = { home, snags, security, transport, wifi, visitors, profile, documents, lease }[page]()
@@ -154,6 +156,7 @@ function draw() {
   <div class="page" id="${page}">${body}</div></main>
   <nav class="dock" aria-label="Student services">${['home', 'snags', 'security', 'transport', 'more'].map(navigation).join('')}</nav>`
   loadPictures()
+  if (page === 'transport') openStudentMap()
 }
 function resident() {
   const room = p.Room_Allocation || 'Pending'
@@ -203,7 +206,7 @@ function shortcut(key, title, i) {
 // Only save shortcut names on this device. Use a separate key per CJ account.
 const defaultActions = ['snags', 'visitors', 'wifi', 'lease']
 const quickActions = {
-  snags: ['wrench', 'Log snag'], visitors: nav.visitors, wifi: nav.wifi, lease: nav.lease,
+  snags: ['wrench', 'Maintenance'], visitors: nav.visitors, wifi: nav.wifi, lease: nav.lease,
   security: nav.security, requests: ['clipboard-list', 'Requests'], documents: nav.documents,
   profile: nav.profile, notifications: ['bell', 'Updates'],
 }
@@ -262,8 +265,8 @@ function home() {
  ${
    state.access
      ? `<section class="panel home-snags">
-   ${heading('My snags', link('snags', 'View all'))}
-   ${open.length ? tracker(open[0], true) : `<p>No open repairs. ${link('snags', 'Log a snag', 'plus')}</p>`}
+   ${heading('Maintenance', link('snags', 'View all'))}
+   ${open.length ? tracker(open[0], true) : `<p>No open repairs. ${link('snags', 'Report a problem', 'plus')}</p>`}
  </section>`
      : ''
  }
@@ -347,7 +350,7 @@ function trackers() {
     ) +
     (entries.length
       ? `<div class="two">${entries.map((e) => tracker(e)).join('')}</div>`
-      : `<div class="panel">${empty('clipboard-check', 'No ' + filter + ' requests', filter === 'open' ? 'Choose a service above to report a snag.' : 'Completed repairs will appear here.')}</div>`)
+      : `<div class="panel">${empty('clipboard-check', 'No ' + filter + ' requests', filter === 'open' ? 'Choose a service above to report a problem.' : 'Completed repairs will appear here.')}</div>`)
   )
 }
 function snags() {
@@ -397,12 +400,26 @@ function security() {
  <section class="panel">${heading('Recent alerts')}<div id="history">${list('alert') || '<p>No alerts yet.</p>'}</div></section></div>
  <section class="panel chat">${heading('Security chat', tile('shield-check', 'teal', 18))}${chat('Security')}</section></div>`
 }
-// CJ pilot: keep the route, without loading map tiles or requesting GPS.
 function transport() {
-  return `<section class="panel stack">${tile('lock-keyhole', 'blue', 24)}
-  <h2>Transport is temporarily unavailable.</h2>
-  <p>Please check with reception for shuttle information.</p>
-  ${button('home', 'Back home', 'arrow-left', 'secondary')}</section>`
+  return `<section class="panel map-panel" aria-label="Student transport map">
+    <div class="map-scene">
+      <div id="map" aria-label="Interactive street map"></div>
+      <button id="pretoria" aria-label="Show central Pretoria">${icon('map-pin',17)} Pretoria</button>
+      <button id="my-location" aria-label="Show my location" title="Show my location">${icon('navigation',21)}</button>
+    </div>
+    <div id="map-note" hidden></div>
+    <div class="map-summary">${tile('locate-fixed','blue',21)}
+      <div class="grow"><h2 id="location-status" role="status">Pretoria</h2>
+        <p id="location-detail">Use the arrow to show your location.</p></div>
+    </div>
+  </section>
+  <section class="panel service-note">
+    ${tile('bus-front','grey',21)}
+    <div class="grow"><h2>Residence shuttle</h2>
+      <p>Live tracking and driver messages are paused. Ask reception for shuttle times.</p>
+    </div>
+  </section>
+  <p class="map-privacy">Your location stays out of RezFlow records. Street maps use OpenStreetMap tiles for the area you view.</p>`
 }
 function wifi() {
   return `<section class="panel stack">${tile('wifi', 'blue', 26)}<h2>${esc(p.Wifi_Name || 'Residence Wi-Fi')}</h2>
@@ -503,6 +520,7 @@ async function reviewLease(b) {
 function lease() {
   const signed = p.Signed_Lease
   return `<section class="panel stack">${heading('Residence lease', badge(signed ? 'Signed' : state.lease ? 'Ready for review' : 'Pending', signed ? 'green' : 'blue'))}
+    <div class="lease-id"><img src="../assets/cj.jpg" alt="" width="42" height="42"><div><strong>CJ Students</strong><small>${esc(full())} · ${esc(p.Student_Number || 'Pending')}</small></div></div>
     ${
       signed
         ? `<p>Signed by ${esc(full())} on ${fmt(signed)}.</p><img class="signature" data-picture="signature" alt="Your signature">${fileLink('lease', 'Download signed PDF')}${fileLink('signature', 'Download signature')}`
@@ -642,7 +660,7 @@ function signature() {
     'lease',
     '',
     'Sign your lease',
-    `<p>Draw a test signature below. This will be printed on the PDF.</p><canvas width="900" height="300" aria-label="Draw signature"></canvas>
+    `<p>Draw your test signature for CJ Students. It will appear on your signed PDF.</p><canvas width="900" height="300" aria-label="Draw signature"></canvas>
  <button type="button" class="link" data-do="clear">Clear signature</button><label class="check"><input type="checkbox" name="accept" required>I have read this agreement and agree to sign this test copy electronically.</label>`,
     'Confirm signature',
   )
@@ -1090,6 +1108,7 @@ window.onpopstate = () => {
   go(Object.hasOwn(nav, key) ? key : 'home')
 }
 window.addEventListener('pagehide', () => {
+  closeStudentMap()
   document.body.style.visibility = 'hidden'
 })
 window.addEventListener('pageshow', (e) => {

@@ -1199,7 +1199,7 @@ dd {
 #visitors .btn {
   padding-inline: 12px;
 }
-/* Snags */
+/* Maintenance */
 .tiles {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
@@ -2066,3 +2066,68 @@ dialog[data-screen="review"].wide { max-width:780px }
   .auth-top .brand img { width: 30px }
   .shortcut { font-size: 11px }
 }
+
+/* CJ map, service names and agreement overview */
+.lease-id, .service-note, .map-summary {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+}
+.lease-id { padding-block: 12px; border-block: 1px solid var(--rule) }
+.lease-id img { border-radius: 13px }
+.lease-id small { margin-top: 3px }
+.map-scene { position: relative; isolation: isolate }
+#transport #map { height: clamp(265px, 48dvh, 490px); background: #eff3f6 }
+#map .street-layer { filter: saturate(.28) contrast(.94) brightness(1.04) }
+.map-scene button, #map .leaflet-control-zoom {
+  border-radius: 18px;
+  box-shadow: 0 2px 9px #122b501c, 0 6px 20px #122b5012;
+  border: 1px solid #fff;
+  background: #fff;
+  overflow: hidden;
+}
+#map .leaflet-control-zoom { margin: 14px; border-radius: 22px }
+#map .leaflet-control-zoom a {
+  width: 39px; height: 40px; line-height: 40px; color: var(--ink);
+  font: 500 22px/40px system-ui;
+  border-color: #e1e7ef;
+}
+.map-scene button {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 750;
+}
+#pretoria { top: 14px; left: 14px; padding: 0 15px; min-height: 40px; border-radius: 24px }
+#pretoria svg { color: var(--blue) }
+#my-location { bottom: 34px; right: 14px; border-radius: 50%; width: 47px; height: 47px; color: var(--link) }
+#my-location[aria-pressed=true] { background: var(--action); color: white }
+#my-location svg { fill: currentColor }
+#map .my-position {
+  border-radius: 50%;
+  background: #1462f3;
+  border: 3px solid #fff;
+  box-shadow: 0 1px 6px #142f6250, 0 0 0 15px #1767ff26, 0 0 0 16px #276aff33;
+}
+#map .leaflet-control-attribution { font: 10px/1.45 Nunito,sans-serif; text-align: right; background:#ffffffed }
+#map .leaflet-control-attribution a { color: #26456a }
+.map-summary { padding: 17px var(--pad) }
+.service-note { align-items: flex-start }
+.map-summary h2,.service-note h2 { font-size: 16px }
+.service-note p,.map-summary p { margin-top: 4px; font-size: 13px }
+#transport .map-privacy { text-align:center; padding-inline:8px; font-size:12px }
+.dock { grid-template-columns: .86fr 1.36fr 1fr 1fr .82fr }
+.dock button[data-do="snags"] { font-size: clamp(10px,2.78vw,12px); letter-spacing:-.025em }
+.shortcut[data-do="snags"] { font-size: clamp(10px,2.95vw,12.5px); letter-spacing:-.02em }
+.option[data-choice="snags"] { padding-inline:7px; gap:4px; font-size: 12px }
+@media (max-width: 370px) {
+  .option[data-choice="snags"] svg { display: none }
+  .dock { grid-template-columns: .8fr 1.4fr 1fr 1.02fr .78fr }
+  .dock button { font-size:10px }
+}
+
